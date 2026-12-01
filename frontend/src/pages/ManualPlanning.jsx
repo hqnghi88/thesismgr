@@ -570,6 +570,7 @@ const ManualPlanning = () => {
                                                                                         style={{ textDecoration: 'underline', cursor: 'pointer' }}
                                                                                         onClick={(e) => { e.stopPropagation(); setEditingCell(isEditing ? null : { dayIdx, sessIdx: si, commIdx }); }}
                                                                                     >{c.thesisIds?.length || 0}</span>{' '}
+                                                                                    {c.thesisIds?.some(t => t && t.highQuality) && <Badge bg="warning" text="dark" style={{ fontSize: '0.55rem', verticalAlign: 'middle' }}>CLC</Badge>}{' '}
                                                                                     <span className="text-danger fw-bold">{lastName(c.principal?.name)}</span>
                                                                                     {isMoving && <span className="ms-1">✋</span>}
                                                                                     {isEditing && (

@@ -861,6 +861,9 @@ const Planning = () => {
                                                                                             ⚠️ CONFLICT
                                                                                         </div>
                                                                                     )}
+                                                                                    {s.thesis?.highQuality && (
+                                                                                        <Badge bg="warning" text="dark" className="mb-1" style={{ fontSize: '0.58rem', fontWeight: 700 }}>CLC</Badge>
+                                                                                    )}
                                                                                     <div className="text-muted fw-semibold" style={{ fontSize: '0.72rem', lineHeight: '1.3', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }} title={s.thesis?.titleEn ? `${s.thesis.title} (${s.thesis.titleEn})` : s.thesis?.title}>{s.thesis?.titleEn ? `${s.thesis.title} (${s.thesis.titleEn})` : (s.thesis?.title || "Untitled")}</div>
                                                                                 </div>
                                                                                 <input

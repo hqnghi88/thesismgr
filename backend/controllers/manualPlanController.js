@@ -10,7 +10,8 @@ const populatePlan = (query) =>
         .populate('days.sessions.committees.principal', 'name')
         .populate('days.sessions.committees.examinator', 'name')
         .populate('days.sessions.committees.supervisor', 'name')
-        .populate('unassignedThesisIds', 'title');
+        .populate('days.sessions.committees.thesisIds', 'title highQuality')
+        .populate('unassignedThesisIds', 'title highQuality');
 
 const getManualPlan = async (req, res) => {
     try {
