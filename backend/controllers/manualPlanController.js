@@ -63,36 +63,52 @@ const autoPlanManual = async (req, res) => {
             if (!groups[key]) groups[key] = { courseCode: course, supId, supName: t.supervisor?.name || "", theses: [] };
             groups[key].theses.push(t);
         });
-        Object.values(groups).forEach(group => {
-            group.theses.sort((a, b) => (b.highQuality === true ? 1 : 0) - (a.highQuality === true ? 1 : 0));
-        });
 
         if (Object.keys(groups).length === 0) {
             return res.status(400).json({ message: "Theses have no supervisor assigned." });
         }
 
-        // Split each group's theses into as-evenly-as-possible committees.
-        const allCommittees = [];
-        const groupOrder = Object.values(groups)
-            .sort((a, b) => b.theses.length - a.theses.length || a.supName.localeCompare(b.supName) || a.courseCode.localeCompare(b.courseCode));
-        groupOrder.forEach(group => {
-            const n = group.theses.length;
-            const chunks = Math.max(1, Math.ceil(n / cap));
-            const base = Math.floor(n / chunks);
-            const remainder = n % chunks;
+        // Strict priority: CLC theses form their own committees and are built
+        // before any non-CLC committee, so CLC never gets mixed behind regular theses.
+        const buildCommittees = (group, items) => {
+            if (!items.length) return [];
+            const chunks = Math.max(1, Math.ceil(items.length / cap));
+            const base = Math.floor(items.length / chunks);
+            const remainder = items.length % chunks;
+            const committees = [];
             let idx = 0;
             for (let i = 0; i < chunks; i++) {
                 const size = base + (i < remainder ? 1 : 0);
-                allCommittees.push({
+                const members = items.slice(idx, idx + size);
+                const highQualityCount = members.filter(t => t.highQuality === true).length;
+                committees.push({
                     courseCode: group.courseCode,
                     principal: group.supId,
                     examinator: null,
                     supervisor: null,
-                    thesisIds: group.theses.slice(idx, idx + size).map(t => t._id),
+                    thesisIds: members.map(t => t._id),
+                    hasHighQuality: highQualityCount > 0,
+                    highQualityCount,
                 });
                 idx += size;
             }
+            return committees;
+        };
+
+        const allCommittees = [];
+        Object.values(groups).forEach(group => {
+            const clcTheses = group.theses.filter(t => t.highQuality === true);
+            const regularTheses = group.theses.filter(t => t.highQuality !== true);
+            allCommittees.push(...buildCommittees(group, clcTheses));
+            allCommittees.push(...buildCommittees(group, regularTheses));
         });
+
+        // All CLC committees first, then regular committees.
+        allCommittees.sort((a, b) =>
+            (b.hasHighQuality ? 1 : 0) - (a.hasHighQuality ? 1 : 0) ||
+            b.highQualityCount - a.highQualityCount ||
+            b.thesisIds.length - a.thesisIds.length
+        );
 
         // Number of days is derived from how many committees we have.
         const perDay = sessions.length * numRooms;
@@ -120,8 +136,13 @@ const autoPlanManual = async (req, res) => {
         }));
 
         let otherIdx = 0;
-        allCommittees.forEach(committee => {
-            for (const slot of sessionSlots) {
+        let clcCommitteeCount = 0;
+        let lastClcSlotIndex = -1;
+        for (const committee of allCommittees) {
+            for (let slotIndex = 0; slotIndex < sessionSlots.length; slotIndex++) {
+                const slot = sessionSlots[slotIndex];
+                // Non-CLC committees can only use slots strictly after the last CLC slot.
+                if (!committee.hasHighQuality && slotIndex <= lastClcSlotIndex) continue;
                 if (slot.count >= numRooms) continue;
                 if (slot.profIds.has(committee.principal)) continue;
 
@@ -146,9 +167,13 @@ const autoPlanManual = async (req, res) => {
                     supervisor: m3._id,
                     thesisIds: committee.thesisIds,
                 });
+                if (committee.hasHighQuality) {
+                    clcCommitteeCount++;
+                    lastClcSlotIndex = Math.max(lastClcSlotIndex, slotIndex);
+                }
                 break;
             }
-        });
+        }
 
         await ManualPlan.deleteOne({ semester });
         const plan = new ManualPlan({ semester, days });
@@ -158,6 +183,7 @@ const autoPlanManual = async (req, res) => {
         res.status(201).json({
             message: "Manual planning completed for all course codes.",
             thesisCount: theses.length,
+            clcCommittees: clcCommitteeCount,
             numDays: numD,
             plan: saved,
         });

@@ -2,7 +2,7 @@ const Thesis = require("../models/Thesis");
 
 const createThesis = async (req, res) => {
     try {
-        const { title, titleEn, abstract, supervisor, documentUrl, semester } = req.body;
+        const { title, titleEn, abstract, supervisor, documentUrl, semester, highQuality } = req.body;
         const newThesis = new Thesis({
             student: req.user.id,
             supervisor,
@@ -11,6 +11,7 @@ const createThesis = async (req, res) => {
             titleEn,
             abstract,
             documentUrl,
+            highQuality: !!highQuality,
         });
         await newThesis.save();
         res.status(201).json(newThesis);

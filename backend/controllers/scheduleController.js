@@ -71,17 +71,26 @@ const autoPlan = async (req, res) => {
             return res.status(400).json({ message: "Not enough professors available." });
         }
 
-        const supervisorGroups = {};
-        thesesToSchedule.forEach(t => {
-            const sId = t.supervisor?._id.toString();
-            if (!supervisorGroups[sId]) supervisorGroups[sId] = [];
-            supervisorGroups[sId].push(t);
-        });
-        Object.values(supervisorGroups).forEach(group => {
-            group.sort((a, b) => (b.highQuality === true ? 1 : 0) - (a.highQuality === true ? 1 : 0));
-        });
+        // Strict priority: every CLC thesis is planned before any non-CLC thesis.
+        const buildSupervisorGroups = (items) => {
+            const groups = {};
+            items.forEach(t => {
+                const sId = t.supervisor?._id.toString();
+                if (!sId) return;
+                if (!groups[sId]) groups[sId] = [];
+                groups[sId].push(t);
+            });
+            return Object.keys(groups)
+                .sort((a, b) => groups[b].length - groups[a].length || a.localeCompare(b))
+                .map(sId => ({ sId, theses: groups[sId] }));
+        };
 
-        const sortedSIds = Object.keys(supervisorGroups).sort((a, b) => supervisorGroups[b].length - supervisorGroups[a].length);
+        const priorityGroups = [
+            ...buildSupervisorGroups(thesesToSchedule.filter(t => t.highQuality === true))
+                .map(g => ({ ...g, isHighQuality: true })),
+            ...buildSupervisorGroups(thesesToSchedule.filter(t => t.highQuality !== true))
+                .map(g => ({ ...g, isHighQuality: false })),
+        ];
 
         const { roomCount, startDate, slotsPerDay = 14 } = req.body;
         const defaultRooms = ["Room 110/DI", "Room 111/DI", "Room 112/DI", "Room 113/DI"];
@@ -108,10 +117,12 @@ const autoPlan = async (req, res) => {
         anchorDay.setUTCHours(0, 0, 0, 0);
 
         let plannedCount = 0;
+        let clcPlannedCount = 0;
+        let lastClcStartTime = null;
         const TZ_OFFSET = 7;
 
-        for (const sId of sortedSIds) {
-            const theses = supervisorGroups[sId];
+        for (const group of priorityGroups) {
+            const { sId, theses, isHighQuality } = group;
             let thesisIdx = 0;
 
             while (thesisIdx < theses.length) {
@@ -135,6 +146,8 @@ const autoPlan = async (req, res) => {
                                 const [h, m] = slotStr.split(':');
                                 st.setUTCHours(parseInt(h) - TZ_OFFSET, parseInt(m), 0, 0);
                                 if (st < new Date()) continue;
+                                // Non-CLC theses can only use slots strictly after the last CLC slot.
+                                if (!isHighQuality && lastClcStartTime && st <= lastClcStartTime) continue;
                                 const occupied = await Schedule.findOne({ startTime: st, room });
                                 if (!occupied) availableSlots.push(st);
                             }
@@ -181,6 +194,12 @@ const autoPlan = async (req, res) => {
                                         thesis.status = 'scheduled';
                                         await thesis.save();
                                         plannedCount++;
+                                        if (thesis.highQuality === true) {
+                                            clcPlannedCount++;
+                                            if (!lastClcStartTime || startTime > lastClcStartTime) {
+                                                lastClcStartTime = startTime;
+                                            }
+                                        }
                                     }
                                     placed = true;
                                     thesisIdx += batchSize;
@@ -195,7 +214,11 @@ const autoPlan = async (req, res) => {
             }
         }
 
-        res.status(201).json({ message: "Automatic planning completed.", scheduled: plannedCount });
+        res.status(201).json({
+            message: "Automatic planning completed.",
+            scheduled: plannedCount,
+            clcScheduled: clcPlannedCount
+        });
     } catch (error) {
         console.error("Auto-plan Error:", error);
         res.status(500).json({ message: "Server error during planning" });

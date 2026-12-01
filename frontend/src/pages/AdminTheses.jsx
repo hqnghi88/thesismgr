@@ -160,9 +160,12 @@ const AdminTheses = () => {
                                             <h5 className="mb-0 fw-bold">🎓 {thesis.title}</h5>
                                             {thesis.titleEn && <h6 className="text-muted mt-1 small italic">({thesis.titleEn})</h6>}
                                         </div>
-                                        <Badge bg={getStatusVariant(thesis.status)} className="text-nowrap">
-                                            {thesis.status.replace('_', ' ')}
-                                        </Badge>
+                                        <div className="d-flex gap-1">
+                                            {thesis.highQuality && <Badge bg="warning" text="dark" className="text-nowrap">CLC</Badge>}
+                                            <Badge bg={getStatusVariant(thesis.status)} className="text-nowrap">
+                                                {thesis.status.replace('_', ' ')}
+                                            </Badge>
+                                        </div>
                                     </div>
 
                                     <p className="text-muted mb-3">{thesis.abstract}</p>
@@ -208,6 +211,15 @@ const AdminTheses = () => {
                                                     ))}
                                                 </Form.Select>
                                             </Form.Group>
+                                        </Col>
+
+                                        <Col xs={12} sm={6} md={4}>
+                                            <Form.Check
+                                                type="checkbox"
+                                                label="CLC (Chất lượng cao)"
+                                                checked={!!thesis.highQuality}
+                                                onChange={(e) => handleUpdate(thesis._id, { highQuality: e.target.checked })}
+                                            />
                                         </Col>
 
                                         <Col xs={12} md={4} className="d-flex justify-content-md-end">

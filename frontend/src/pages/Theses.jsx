@@ -8,7 +8,7 @@ const Theses = () => {
     const { notify, confirm } = useNotification();
     const { activeSemester } = useSemester();
     const [theses, setTheses] = useState([]);
-    const [form, setForm] = useState({ title: "", titleEn: "", abstract: "", supervisor: "", semester: "" });
+    const [form, setForm] = useState({ title: "", titleEn: "", abstract: "", supervisor: "", highQuality: false, semester: "" });
     const [editingId, setEditingId] = useState(null);
     const [professors, setProfessors] = useState([]);
     const token = localStorage.getItem("token");
@@ -58,7 +58,7 @@ const Theses = () => {
                     headers: { Authorization: `Bearer ${token}` },
                 });
             }
-            setForm({ title: "", titleEn: "", abstract: "", supervisor: "" });
+            setForm({ title: "", titleEn: "", abstract: "", supervisor: "", highQuality: false });
             fetchTheses();
         } catch (err) {
             console.error("error:", err.response?.data || err.message);
@@ -71,14 +71,15 @@ const Theses = () => {
             title: thesis.title,
             titleEn: thesis.titleEn || "",
             abstract: thesis.abstract,
-            supervisor: thesis.supervisor._id
+            supervisor: thesis.supervisor._id,
+            highQuality: !!thesis.highQuality
         });
         window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
     const handleCancelEdit = () => {
         setEditingId(null);
-        setForm({ title: "", titleEn: "", abstract: "", supervisor: "" });
+        setForm({ title: "", titleEn: "", abstract: "", supervisor: "", highQuality: false });
     };
 
     const handleDelete = async (thesisId) => {
@@ -162,6 +163,15 @@ const Theses = () => {
                                         </Form.Select>
                                     </Form.Group>
                                 </Col>
+                                <Col md={12} className="mb-3">
+                                    <Form.Check
+                                        type="checkbox"
+                                        id="thesis-high-quality"
+                                        label="Sinh viên chất lượng cao (CLC)"
+                                        checked={!!form.highQuality}
+                                        onChange={(e) => setForm({ ...form, highQuality: e.target.checked })}
+                                    />
+                                </Col>
                                 <Col md={12}>
                                     <div className="d-flex gap-2">
                                         <Button variant="primary" type="submit">
@@ -190,9 +200,12 @@ const Theses = () => {
                                             <h5 className="mb-0 fw-bold">🎓 {thesis.title}</h5>
                                             {thesis.titleEn && <h6 className="text-muted mt-1 small italic">({thesis.titleEn})</h6>}
                                         </div>
-                                        <Badge bg={getStatusVariant(thesis.status)}>
-                                            {thesis.status.replace('_', ' ')}
-                                        </Badge>
+                                        <div className="d-flex gap-1">
+                                            {thesis.highQuality && <Badge bg="warning" text="dark">CLC</Badge>}
+                                            <Badge bg={getStatusVariant(thesis.status)}>
+                                                {thesis.status.replace('_', ' ')}
+                                            </Badge>
+                                        </div>
                                     </div>
                                     <p className="text-muted small mb-3">{thesis.abstract}</p>
                                     <div className="small text-muted mb-3">
