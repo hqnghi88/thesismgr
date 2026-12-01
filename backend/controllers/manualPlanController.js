@@ -1,9 +1,7 @@
 const ManualPlan = require("../models/ManualPlan");
 const Thesis = require("../models/Thesis");
-const Users2 = require("../models/Users2");
+const Schedule = require("../models/Schedule");
 const xlsx = require("xlsx");
-
-const DEFAULT_ROOMS = ["Room 110/DI", "Room 111/DI", "Room 112/DI", "Room 113/DI"];
 
 const populatePlan = (query) =>
     query
@@ -29,174 +27,93 @@ const getManualPlan = async (req, res) => {
 
 const autoPlanManual = async (req, res) => {
     try {
-        const { semester, startDate, capacity = 6, roomCount = 3, sessionsPerDay = 2 } = req.body;
+        const { semester } = req.body;
         if (!semester) {
             return res.status(400).json({ message: "semester is required" });
         }
 
-        // Keep the same natural thesis order used by auto planning.
-        const theses = await Thesis.find({ semester, status: { $ne: "completed" } })
-            .populate('supervisor', 'name');
-        if (theses.length === 0) {
-            return res.status(400).json({ message: "No theses for this semester." });
-        }
+        // Mirror the timetable created by the top Auto-Planning button.
+        const semesterTheses = await Thesis.find({ semester }).select('_id');
+        const thesisIds = semesterTheses.map(t => t._id);
 
-        const professors = await Users2.find({ role: "professor", disabled: { $ne: true } }).sort({ name: 1 });
-        if (professors.length < 3) {
-            return res.status(400).json({ message: "Not enough professors available." });
-        }
+        const schedules = await Schedule.find({ thesis: { $in: thesisIds } })
+            .populate('thesis', 'courseCode title highQuality')
+            .populate('principal examinator supervisor', 'name')
+            .sort({ startTime: 1, room: 1 });
 
-        const sessions = sessionsPerDay >= 2 ? ["Sang", "Chieu"] : ["Sang"];
-        const numRooms = Math.min(Math.max(parseInt(roomCount) || 1, 1), DEFAULT_ROOMS.length);
-        const cap = Math.max(parseInt(capacity) || 6, 1);
-
-        // Group theses by (course code, supervisor). Each supervisor heads the
-        // committee(s) for their own theses within each course (matching the
-        // reference Excel where e.g. "Tram 5" is a committee led by supervisor
-        // Tram with 5 of Tram's theses).
-        const groups = {};
-        const supervisorStats = {};
-        theses.forEach(t => {
-            const course = (t.courseCode || "").trim();
-            const supId = t.supervisor?._id?.toString() || t.supervisor?.toString();
-            if (!supId) return;
-            const supName = t.supervisor?.name || "";
-            if (!supervisorStats[supId]) {
-                supervisorStats[supId] = { name: supName, clcCount: 0, regularCount: 0 };
-            }
-            if (t.highQuality === true) supervisorStats[supId].clcCount++;
-            else supervisorStats[supId].regularCount++;
-
-            const key = `${course}||${supId}`;
-            if (!groups[key]) groups[key] = { courseCode: course, supId, supName, theses: [] };
-            groups[key].theses.push(t);
-        });
-
-        if (Object.keys(groups).length === 0) {
-            return res.status(400).json({ message: "Theses have no supervisor assigned." });
-        }
-
-        // Strict priority, matching auto planning: CLC first, then regular.
-        // Within each tier, supervisors are ordered by their thesis count.
-        const buildCommittees = (group, items, isHighQuality) => {
-            if (!items.length) return [];
-            const chunks = Math.max(1, Math.ceil(items.length / cap));
-            const base = Math.floor(items.length / chunks);
-            const remainder = items.length % chunks;
-            const committees = [];
-            let idx = 0;
-            for (let i = 0; i < chunks; i++) {
-                const size = base + (i < remainder ? 1 : 0);
-                const members = items.slice(idx, idx + size);
-                committees.push({
-                    courseCode: group.courseCode,
-                    principal: group.supId,
-                    examinator: null,
-                    supervisor: null,
-                    thesisIds: members.map(t => t._id),
-                    hasHighQuality: isHighQuality,
-                    highQualityCount: isHighQuality ? members.length : 0,
-                });
-                idx += size;
-            }
-            return committees;
-        };
-
-        const groupEntries = Object.values(groups).map(group => ({
-            ...group,
-            clcTheses: group.theses.filter(t => t.highQuality === true),
-            regularTheses: group.theses.filter(t => t.highQuality !== true),
-        }));
-
-        const sortTier = (list, tier) => list.sort((a, b) => {
-            const statKey = tier === 'clc' ? 'clcCount' : 'regularCount';
-            const itemKey = tier === 'clc' ? 'clcTheses' : 'regularTheses';
-            return (supervisorStats[b.supId]?.[statKey] || 0) - (supervisorStats[a.supId]?.[statKey] || 0) ||
-                b[itemKey].length - a[itemKey].length ||
-                a.supName.localeCompare(b.supName) ||
-                a.courseCode.localeCompare(b.courseCode);
-        });
-
-        const allCommittees = [];
-        sortTier(groupEntries.filter(g => g.clcTheses.length), 'clc')
-            .forEach(g => allCommittees.push(...buildCommittees(g, g.clcTheses, true)));
-        sortTier(groupEntries.filter(g => g.regularTheses.length), 'regular')
-            .forEach(g => allCommittees.push(...buildCommittees(g, g.regularTheses, false)));
-
-        // Number of days is derived from how many committees we have.
-        const perDay = sessions.length * numRooms;
-        const numD = Math.max(1, Math.ceil(allCommittees.length / perDay));
-
-        const anchorDay = new Date(startDate || new Date());
-        anchorDay.setUTCHours(0, 0, 0, 0);
-
-        const days = [];
-        for (let d = 0; d < numD; d++) {
-            const date = new Date(anchorDay);
-            date.setDate(anchorDay.getDate() + d);
-            days.push({
-                date,
-                sessions: sessions.map(sess => ({ session: sess, committees: [] })),
+        if (schedules.length === 0) {
+            return res.status(400).json({
+                message: "No timetable found for this semester. Run Auto-Planning at the top first."
             });
         }
 
-        // One slot per (day, session). A professor can belong to at most one
-        // committee per slot regardless of course code, and each slot holds up
-        // to numRooms committees (one per room).
-        const sessionSlots = [];
-        days.forEach((day, di) => day.sessions.forEach((sess, si) => {
-            sessionSlots.push({ day: di, sess: si, count: 0, profIds: new Set() });
+        const TZ_OFFSET_MS = 7 * 60 * 60 * 1000;
+        const roomNum = (r) => parseInt(String(r || "").match(/(\d+)/)?.[1] || "999");
+        const byDay = {};
+
+        schedules.forEach(s => {
+            if (!s.thesis || !s.startTime) return;
+
+            const local = new Date(s.startTime.getTime() + TZ_OFFSET_MS);
+            const dayKey = local.toISOString().slice(0, 10);
+            const minutes = local.getUTCHours() * 60 + local.getUTCMinutes();
+            const session = minutes < 12 * 60 ? "Sang" : "Chieu";
+            const sessionStart = session === "Sang" ? 7 * 60 + 15 : 13 * 60 + 30;
+            const slotIndex = Math.max(0, Math.floor((minutes - sessionStart) / 35));
+            const courseCode = (s.thesis.courseCode || "").trim();
+
+            if (!byDay[dayKey]) byDay[dayKey] = { Sang: [], Chieu: [] };
+
+            byDay[dayKey][session].push({
+                slotIndex,
+                room: s.room || "",
+                courseCode,
+                committee: {
+                    courseCode,
+                    room: s.room || "",
+                    principal: s.principal?._id,
+                    examinator: s.examinator?._id,
+                    supervisor: s.supervisor?._id,
+                    thesisIds: [s.thesis._id],
+                },
+            });
+        });
+
+        const days = Object.keys(byDay).sort().map(dayKey => ({
+            date: new Date(`${dayKey}T00:00:00.000Z`),
+            sessions: ["Sang", "Chieu"].map(session => ({
+                session,
+                committees: byDay[dayKey][session]
+                    .sort((a, b) =>
+                        a.slotIndex - b.slotIndex ||
+                        roomNum(a.room) - roomNum(b.room) ||
+                        a.courseCode.localeCompare(b.courseCode)
+                    )
+                    .map(item => item.committee),
+            })),
         }));
 
-        let clcCommitteeCount = 0;
-        let lastClcSlotIndex = -1;
-        for (const committee of allCommittees) {
-            for (let slotIndex = 0; slotIndex < sessionSlots.length; slotIndex++) {
-                const slot = sessionSlots[slotIndex];
-                // Non-CLC committees can only use slots strictly after the last CLC slot.
-                if (!committee.hasHighQuality && slotIndex <= lastClcSlotIndex) continue;
-                if (slot.count >= numRooms) continue;
-                if (slot.profIds.has(committee.principal)) continue;
-
-                const others = professors.filter(p =>
-                    p._id.toString() !== committee.principal && !slot.profIds.has(p._id.toString()));
-                if (others.length < 2) continue;
-
-                // Same jury-pick order as auto planning: first two available professors.
-                const m2 = others[0];
-                const m3 = others[1];
-
-                slot.profIds.add(committee.principal);
-                slot.profIds.add(m2._id.toString());
-                slot.profIds.add(m3._id.toString());
-                slot.count++;
-
-                days[slot.day].sessions[slot.sess].committees.push({
-                    courseCode: committee.courseCode,
-                    room: DEFAULT_ROOMS[slot.count - 1] || DEFAULT_ROOMS[0],
-                    principal: committee.principal,
-                    examinator: m2._id,
-                    supervisor: m3._id,
-                    thesisIds: committee.thesisIds,
-                });
-                if (committee.hasHighQuality) {
-                    clcCommitteeCount++;
-                    lastClcSlotIndex = Math.max(lastClcSlotIndex, slotIndex);
-                }
-                break;
-            }
-        }
+        const scheduledThesisIds = schedules.map(s => s.thesis._id);
+        const unassigned = await Thesis.find({
+            semester,
+            _id: { $nin: scheduledThesisIds },
+        }).select('_id');
 
         await ManualPlan.deleteOne({ semester });
-        const plan = new ManualPlan({ semester, days });
+        const plan = new ManualPlan({
+            semester,
+            days,
+            unassignedThesisIds: unassigned.map(t => t._id),
+        });
         await plan.save();
 
         const saved = await populatePlan(ManualPlan.findOne({ semester }));
         res.status(201).json({
-            message: "Manual planning completed for all course codes.",
-            thesisCount: theses.length,
-            clcCommittees: clcCommitteeCount,
-            numDays: numD,
+            message: "Manual plan rebuilt from the timetable.",
+            thesisCount: schedules.length,
+            clcCount: schedules.filter(s => s.thesis?.highQuality === true).length,
+            unassignedCount: unassigned.length,
+            numDays: days.length,
             plan: saved,
         });
     } catch (error) {
@@ -204,7 +121,6 @@ const autoPlanManual = async (req, res) => {
         res.status(500).json({ message: "Server error during manual planning" });
     }
 };
-
 const saveManualPlan = async (req, res) => {
     try {
         const { semester, days, unassignedThesisIds } = req.body;

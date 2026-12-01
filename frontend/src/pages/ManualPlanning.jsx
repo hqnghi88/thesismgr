@@ -4,11 +4,14 @@ import { Container, Row, Col, Card, Button, Form, Alert, Badge, Dropdown, Table 
 import { useNotification } from "../context/NotificationContext";
 import { useSemester } from "../context/SemesterContext";
 
-const DEFAULT_ROOMS = ["Room 110/DI", "Room 111/DI", "Room 112/DI", "Room 113/DI"];
-
-const TIME_SLOTS = {
-    Sang: ['07h15', '07h50', '08h25', '09h00', '09h35', '10h10'],
-    Chieu: ['13h30', '14h05', '14h40', '15h15', '15h50', '16h25'],
+const slotLabels = (session, count) => {
+    const startMinutes = session === 'Sang' ? 7 * 60 + 15 : 13 * 60 + 30;
+    return Array.from({ length: Math.max(count, 1) }, (_, i) => {
+        const total = startMinutes + i * 35;
+        const h = String(Math.floor(total / 60)).padStart(2, '0');
+        const m = String(total % 60).padStart(2, '0');
+        return `${h}h${m}`;
+    });
 };
 const DOW_LABELS = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 const lastName = (n) => { if (!n) return '—'; const p = n.trim().split(/\s+/); return p[p.length - 1]; };
@@ -46,12 +49,6 @@ const ManualPlanning = () => {
     const [professors, setProfessors] = useState([]);
     const [movingRef, setMovingRef] = useState(null);
     const [editingCell, setEditingCell] = useState(null);
-    const [controls, setControls] = useState({
-        startDate: new Date().toISOString().slice(0, 10),
-        capacity: 6,
-        roomCount: 3,
-        sessionsPerDay: 2,
-    });
 
     const fetchPlan = async () => {
         if (!activeSemester?._id) return;
@@ -106,18 +103,14 @@ const ManualPlanning = () => {
     const handleAutoPlan = async () => {
         if (!activeSemester?._id) return;
         if (!(await confirm(
-            `Run manual auto-planning for ALL course codes in ${activeSemester.displayName}?\n\nIt will overwrite the current manual plan for this semester with one combined plan: theses grouped by course code and supervisor, committees of 3 professors (SV + M2 + M3) placed so no professor is double-booked in the same time slot.`,
-            "Run Manual Planning"
+            `Rebuild the manual plan from the timetable created by top Auto-Planning for ${activeSemester.displayName}?\n\nIt will keep the exact same CLC-first order, rooms, sessions and jury as the timetable.`,
+            "Mirror Timetable"
         ))) return;
 
         setLoading(true);
         try {
             const res = await axios.post(`${import.meta.env.VITE_API_URL}/api/manual-plan/auto-plan`, {
                 semester: activeSemester._id,
-                startDate: controls.startDate,
-                capacity: controls.capacity,
-                roomCount: controls.roomCount,
-                sessionsPerDay: controls.sessionsPerDay,
             }, {
                 headers: { Authorization: `Bearer ${token}` },
             });
@@ -362,60 +355,15 @@ const ManualPlanning = () => {
                 <Card.Body>
                     <h5 className="fw-bold mb-3">Manual Planning</h5>
                     <p className="text-muted mb-3 small">
-                        Build <b>one plan for all course codes</b> in the active semester. Each committee is headed by the
-                        <b> thesis supervisor</b> (SV) with their own theses, plus 2 other members (M2, M3). Committees are
-                        placed across Sang/Chieu sessions so no professor is double-booked in the same time slot, even
-                        across different courses. Results are shown split per course code.
+                        Rebuild this manual plan from the <b>timetable created by Auto-Planning at the top</b>. It keeps
+                        the exact same CLC-first order, rooms, sessions and jury. You can still edit the result below by
+                        moving/swapping committees. Results are shown split per course code.
                     </p>
-                    <Row className="g-3 mb-2">
-                        <Col md={4} sm={6}>
-                            <Form.Label className="fw-semibold small mb-1">Start Date</Form.Label>
-                            <Form.Control
-                                type="date"
-                                value={controls.startDate}
-                                onChange={(e) => setControls({ ...controls, startDate: e.target.value })}
-                            />
-                        </Col>
-                        <Col md={3} sm={6}>
-                            <Form.Label className="fw-semibold small mb-1">Theses per Committee</Form.Label>
-                            <Form.Control
-                                type="number"
-                                min="1"
-                                max="14"
-                                value={controls.capacity}
-                                onChange={(e) => setControls({ ...controls, capacity: parseInt(e.target.value) || 1 })}
-                            />
-                        </Col>
-                        <Col md={2} sm={6}>
-                            <Form.Label className="fw-semibold small mb-1">Committees per Session</Form.Label>
-                            <Form.Select
-                                value={controls.roomCount}
-                                onChange={(e) => setControls({ ...controls, roomCount: parseInt(e.target.value) })}
-                            >
-                                <option value="1">1</option>
-                                <option value="2">2</option>
-                                <option value="3">3</option>
-                                <option value="4">4</option>
-                            </Form.Select>
-                        </Col>
-                        <Col md={3} sm={6} className="d-flex align-items-end">
-                            <Button variant="success" className="w-100" onClick={handleAutoPlan} disabled={loading || !activeSemester}>
-                                {loading ? "Planning..." : "✨ Run Auto-Planning"}
-                            </Button>
-                        </Col>
-                    </Row>
-                    <Row className="g-3 mb-3">
-                        <Col md={4} sm={6}>
-                            <Form.Label className="fw-semibold small mb-1">Sessions per Day</Form.Label>
-                            <Form.Select
-                                value={controls.sessionsPerDay}
-                                onChange={(e) => setControls({ ...controls, sessionsPerDay: parseInt(e.target.value) })}
-                            >
-                                <option value="2">Sang + Chieu</option>
-                                <option value="1">Sang only</option>
-                            </Form.Select>
-                        </Col>
-                    </Row>
+                    <div className="d-flex flex-wrap gap-2 mb-3">
+                        <Button variant="success" onClick={handleAutoPlan} disabled={loading || !activeSemester}>
+                            {loading ? "Planning..." : "✨ Run Auto-Planning (from Timetable)"}
+                        </Button>
+                    </div>
                     {plan && (
                         <div className="d-flex gap-2 flex-wrap align-items-center">
                             <Badge bg="secondary">{courseCodes.length} course(s)</Badge>
@@ -500,7 +448,8 @@ const ManualPlanning = () => {
                                                 byRoom[r].push({ c, commIdx, dayIdx: dayEntry.dayIdx, sessIdx });
                                             });
                                             const rooms = allCourseRooms;
-                                            const slots = TIME_SLOTS[sessName] || TIME_SLOTS.Sang;
+                                            const maxSlots = Math.max(1, ...rooms.map(r => byRoom[r]?.length || 0));
+                                            const slots = slotLabels(sessName, maxSlots);
                                             return (
                                                 <div key={sessIdx} className="mb-2">
                                                     <div className={`fw-bold small mb-1 ${sessName === 'Sang' ? 'text-primary' : 'text-warning'}`}>{sessName}</div>
