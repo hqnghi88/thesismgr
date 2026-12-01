@@ -417,11 +417,6 @@ const ManualPlanning = () => {
                 });
                 const dayEntries = Object.values(dayMap).sort((a, b) => new Date(a.date) - new Date(b.date));
                 const totalTh = items.reduce((s, i) => s + (i.c.thesisIds?.length || 0), 0);
-                // Collect ALL rooms used across ALL courses in ALL days/sessions
-                // so that empty rooms keep their columns visible (drop targets).
-                const allCourseRooms = [...new Set(
-                    plan.days.flatMap(d => d.sessions.flatMap(s => s.committees.map(c => c.room).filter(Boolean)))
-                )].sort((a, b) => roomNum(a) - roomNum(b));
                 return (
                     <Card key={code} className="border-0 shadow-sm mb-4">
                         <Card.Header className="bg-white fw-bold text-secondary border-bottom d-flex justify-content-between align-items-center">
@@ -432,6 +427,10 @@ const ManualPlanning = () => {
                             {dayEntries.map(dayEntry => {
                                 const dow = DOW_LABELS[new Date(dayEntry.date).getDay()];
                                 const day = plan.days[dayEntry.dayIdx];
+                                // Show only rooms actually used on this day, matching the timetable.
+                                const dayRooms = [...new Set(
+                                    day.sessions.flatMap(s => s.committees.map(c => c.room).filter(Boolean))
+                                )].sort((a, b) => roomNum(a) - roomNum(b));
                                 return (
                                     <div key={dayEntry.dl} className="mb-3">
                                         <h6 className="fw-bold text-secondary mb-2">📅 {dow} | {dayEntry.dl}</h6>
@@ -447,7 +446,7 @@ const ManualPlanning = () => {
                                                 if (!byRoom[r]) byRoom[r] = [];
                                                 byRoom[r].push({ c, commIdx, dayIdx: dayEntry.dayIdx, sessIdx });
                                             });
-                                            const rooms = allCourseRooms;
+                                            const rooms = dayRooms;
                                             const maxSlots = Math.max(1, ...rooms.map(r => byRoom[r]?.length || 0));
                                             const slots = slotLabels(sessName, maxSlots);
                                             return (
