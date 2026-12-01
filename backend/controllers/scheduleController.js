@@ -1,6 +1,6 @@
 const Schedule = require("../models/Schedule");
 const Thesis = require("../models/Thesis");
-const User2 = require("../models/User2");
+const Users2 = require("../models/Users2");
 const xlsx = require("xlsx");
 const mongoose = require("mongoose");
 const { Document, Packer, Paragraph, Table, TableRow, TableCell, TextRun, AlignmentType, WidthType, BorderStyle, HeadingLevel, VerticalAlign, PageOrientation } = require("docx");
@@ -62,7 +62,7 @@ const autoPlan = async (req, res) => {
             return res.status(200).json({ message: "No theses to schedule.", scheduled: 0 });
         }
 
-        const professors = await User2.find({
+        const professors = await Users2.find({
             role: { $in: ['professor', 'admin'] }
         }).sort({ name: 1 });
 

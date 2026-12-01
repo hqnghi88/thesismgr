@@ -1,6 +1,6 @@
 const ManualPlan = require("../models/ManualPlan");
 const Thesis = require("../models/Thesis");
-const User2 = require("../models/User2");
+const Users2 = require("../models/Users2");
 const xlsx = require("xlsx");
 
 const DEFAULT_ROOMS = ["Room 110/DI", "Room 111/DI", "Room 112/DI", "Room 113/DI"];
@@ -40,7 +40,7 @@ const autoPlanManual = async (req, res) => {
             return res.status(400).json({ message: "No theses for this semester." });
         }
 
-        const professors = await User2.find({ role: { $in: ["professor", "admin"] } }).sort({ name: 1 });
+        const professors = await Users2.find({ role: { $in: ["professor", "admin"] } }).sort({ name: 1 });
         if (professors.length < 3) {
             return res.status(400).json({ message: "Not enough staff members (Professor or Admin) available." });
         }

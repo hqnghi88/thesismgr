@@ -36,4 +36,4 @@ const userSchema = new mongoose.Schema({
     next();
 }); */
 
-module.exports = mongoose.model('User2', userSchema, 'user2');
+module.exports = mongoose.model('Users2', userSchema, 'users2');

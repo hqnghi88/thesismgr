@@ -1,7 +1,7 @@
 const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");
 const dotenv = require("dotenv");
-const User2 = require("./models/User2");
+const Users2 = require("./models/Users2");
 
 dotenv.config();
 
@@ -11,7 +11,7 @@ const seedAdmin = async () => {
         console.log("Connected to MongoDB for seeding...");
 
         const adminEmail = "admin@example.com";
-        const existingAdmin = await User2.findOne({ email: adminEmail });
+        const existingAdmin = await Users2.findOne({ email: adminEmail });
 
         if (existingAdmin) {
             console.log("Admin user already exists. Updating to ensure admin role and password...");
@@ -21,7 +21,7 @@ const seedAdmin = async () => {
             console.log("Admin user updated successfully.");
         } else {
             const hashedPassword = await bcrypt.hash("admin123", 10);
-            const admin = new User2({
+            const admin = new Users2({
                 name: "System Admin",
                 email: adminEmail,
                 password: hashedPassword,
