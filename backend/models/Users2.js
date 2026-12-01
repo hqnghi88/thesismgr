@@ -23,6 +23,10 @@ const userSchema = new mongoose.Schema({
         type: String,
         enum: ['student', 'professor', 'admin'],
         default: 'student'
+    },
+    disabled: {
+        type: Boolean,
+        default: false
     }
 
 });

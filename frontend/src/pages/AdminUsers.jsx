@@ -107,6 +107,17 @@ const AdminUsers = () => {
         }
     };
 
+    const handleToggleDisabled = async (userId) => {
+        try {
+            await axios.put(`${import.meta.env.VITE_API_URL}/api/users/${userId}/toggle-disabled`, {}, {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            fetchUsers();
+        } catch (err) {
+            notify(err.response?.data?.message || "Error updating user status");
+        }
+    };
+
     useEffect(() => {
         fetchUsers();
     }, []);
@@ -282,6 +293,7 @@ const AdminUsers = () => {
                                 <th>Name</th>
                                 <th>Email</th>
                                 <th>Role</th>
+                                <th>Status</th>
                                 <th className="text-center">Actions</th>
                             </tr>
                         </thead>
@@ -295,7 +307,26 @@ const AdminUsers = () => {
                                             {user.role}
                                         </Badge>
                                     </td>
+                                    <td className="align-middle">
+                                        {user.role !== 'student' ? (
+                                            <Badge bg={user.disabled ? 'secondary' : 'success'}>
+                                                {user.disabled ? 'Disabled' : 'Active'}
+                                            </Badge>
+                                        ) : (
+                                            <span className="text-muted">—</span>
+                                        )}
+                                    </td>
                                     <td className="align-middle text-center">
+                                        {user.role !== 'student' && (
+                                            <Button
+                                                variant={user.disabled ? "outline-success" : "outline-secondary"}
+                                                size="sm"
+                                                onClick={() => handleToggleDisabled(user._id)}
+                                                className="me-2"
+                                            >
+                                                {user.disabled ? "✅ Enable" : "⛔ Disable"}
+                                            </Button>
+                                        )}
                                         <Button
                                             variant="outline-warning"
                                             size="sm"
@@ -316,7 +347,7 @@ const AdminUsers = () => {
                             ))}
                             {filteredUsers.length === 0 && (
                                 <tr>
-                                    <td colSpan="4" className="text-center text-muted py-4">
+                                    <td colSpan="5" className="text-center text-muted py-4">
                                         No users found for this filter.
                                     </td>
                                 </tr>
@@ -334,12 +365,29 @@ const AdminUsers = () => {
                                     <Card.Body>
                                         <div className="d-flex justify-content-between align-items-start mb-2">
                                             <h6 className="mb-0 fw-bold">{user.name}</h6>
-                                            <Badge bg={getRoleBadgeVariant(user.role)} className="text-capitalize">
-                                                {user.role}
-                                            </Badge>
+                                            <div className="d-flex gap-1">
+                                                <Badge bg={getRoleBadgeVariant(user.role)} className="text-capitalize">
+                                                    {user.role}
+                                                </Badge>
+                                                {user.role !== 'student' && (
+                                                    <Badge bg={user.disabled ? 'secondary' : 'success'}>
+                                                        {user.disabled ? 'Disabled' : 'Active'}
+                                                    </Badge>
+                                                )}
+                                            </div>
                                         </div>
                                         <p className="text-muted small mb-3">{user.email}</p>
-                                        <div className="d-flex gap-2">
+                                        <div className="d-flex gap-2 flex-wrap">
+                                            {user.role !== 'student' && (
+                                                <Button
+                                                    variant={user.disabled ? "outline-success" : "outline-secondary"}
+                                                    size="sm"
+                                                    onClick={() => handleToggleDisabled(user._id)}
+                                                    className="flex-fill"
+                                                >
+                                                    {user.disabled ? "✅ Enable" : "⛔ Disable"}
+                                                </Button>
+                                            )}
                                             <Button
                                                 variant="outline-warning"
                                                 size="sm"

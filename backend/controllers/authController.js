@@ -144,9 +144,23 @@ const createUser = async (req, res) => {
 
 const updateUserAdmin = async (req, res) => {
   try {
-    const { name, email, role } = req.body;
-    const user = await Users2.findByIdAndUpdate(req.params.id, { name, email, role }, { new: true }).select('-password');
+    const { name, email, role, disabled } = req.body;
+    const update = { name, email, role };
+    if (typeof disabled === 'boolean') update.disabled = disabled;
+    const user = await Users2.findByIdAndUpdate(req.params.id, update, { new: true }).select('-password');
     if (!user) return res.status(404).json({ message: "User not found" });
+    res.status(200).json(user);
+  } catch (error) {
+    res.status(500).json({ message: "Server error" });
+  }
+};
+
+const toggleUserDisabled = async (req, res) => {
+  try {
+    const user = await Users2.findById(req.params.id).select('-password');
+    if (!user) return res.status(404).json({ message: "User not found" });
+    user.disabled = !user.disabled;
+    await user.save();
     res.status(200).json(user);
   } catch (error) {
     res.status(500).json({ message: "Server error" });
@@ -155,9 +169,10 @@ const updateUserAdmin = async (req, res) => {
 
 const getProfessors = async (req, res) => {
   try {
-    // Return all users who can be part of a jury (Professors and Admins)
+    // Return professors who can be part of a jury, excluding disabled
     const professors = await Users2.find({
-      role: { $in: ['professor', 'admin'] }
+      role: 'professor',
+      disabled: { $ne: true }
     }).select('name email').sort({ name: 1 });
 
     res.status(200).json(professors);
@@ -200,7 +215,7 @@ const deleteUsersByRole = async (req, res) => {
   }
 };
 
-module.exports = { registerUser, loginUser, getProfessors, getAllUsers, updateUserRole, deleteUser, createUser, updateUserAdmin, deleteUsersByRole };
+module.exports = { registerUser, loginUser, getProfessors, getAllUsers, updateUserRole, deleteUser, createUser, updateUserAdmin, deleteUsersByRole, toggleUserDisabled };
 
 
 

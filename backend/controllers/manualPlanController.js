@@ -40,9 +40,9 @@ const autoPlanManual = async (req, res) => {
             return res.status(400).json({ message: "No theses for this semester." });
         }
 
-        const professors = await Users2.find({ role: { $in: ["professor", "admin"] } }).sort({ name: 1 });
+        const professors = await Users2.find({ role: "professor", disabled: { $ne: true } }).sort({ name: 1 });
         if (professors.length < 3) {
-            return res.status(400).json({ message: "Not enough staff members (Professor or Admin) available." });
+            return res.status(400).json({ message: "Not enough professors available." });
         }
 
         const sessions = sessionsPerDay >= 2 ? ["Sang", "Chieu"] : ["Sang"];
