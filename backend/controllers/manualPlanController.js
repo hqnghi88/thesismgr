@@ -71,9 +71,11 @@ const autoPlanManual = async (req, res) => {
                 committee: {
                     courseCode,
                     room: s.room || "",
-                    principal: s.principal?._id,
+                    // Manual UI columns are GVHD / UV / CT.
+                    // Timetable roles are GVHD(s.supervisor) / CT(s.principal) / UV(s.examinator).
+                    principal: s.supervisor?._id,
                     examinator: s.examinator?._id,
-                    supervisor: s.supervisor?._id,
+                    supervisor: s.principal?._id,
                     thesisIds: [s.thesis._id],
                 },
             });
