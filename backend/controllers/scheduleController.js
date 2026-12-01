@@ -77,6 +77,9 @@ const autoPlan = async (req, res) => {
             if (!supervisorGroups[sId]) supervisorGroups[sId] = [];
             supervisorGroups[sId].push(t);
         });
+        Object.values(supervisorGroups).forEach(group => {
+            group.sort((a, b) => (b.highQuality === true ? 1 : 0) - (a.highQuality === true ? 1 : 0));
+        });
 
         const sortedSIds = Object.keys(supervisorGroups).sort((a, b) => supervisorGroups[b].length - supervisorGroups[a].length);
 

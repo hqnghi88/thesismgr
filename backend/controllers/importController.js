@@ -141,6 +141,12 @@ const importThesesFromExcel = async (req, res) => {
             const supervisorName = row['GVHD'] || row['Người hướng dẫn'] || row['Supervisor'] || row['Cán bộ hướng dẫn'] || row['Cán bộ hướng dẫn khoa học'];
             // Course code comes from a fixed metadata cell (B3), applies to all theses in this file
             const courseCode = fileCourseCode || row['Mã MH'] || row['Mã môn học'] || row['Mã Môn Học'] || row['Course Code'] || row['Mã học phần'] || row['Mã HP'] || "";
+            const highQualityRaw = row['Sinh viên Chất lượng cao'] ?? row['Sinh vien Chat luong cao'] ?? row['Chất lượng cao'] ?? row['Chat luong cao'] ?? row['CLC'] ?? row['High Quality'] ?? "";
+            const highQuality = (() => {
+                if (highQualityRaw === true || highQualityRaw === 1) return true;
+                const v = String(highQualityRaw || "").trim().toLowerCase();
+                return ['x', '1', 'true', 'yes', 'y', 'có', 'co', '✓', 'checked'].includes(v);
+            })();
 
             // If only one title is found but it contains both, split it
             // Patterns like "Vi (En)" or "Vi / En" or "Vi - En"
@@ -230,7 +236,8 @@ const importThesesFromExcel = async (req, res) => {
                     supervisor: professor._id,
                     title: String(title).trim(),
                     titleEn: String(titleEn).trim(),
-                    courseCode: String(courseCode || "").trim()
+                    courseCode: String(courseCode || "").trim(),
+                    highQuality
                 };
                 
                 // Only reset status to 'approved' if it's currently 'submitted' or 'under_review'
@@ -249,6 +256,7 @@ const importThesesFromExcel = async (req, res) => {
                     title: String(title).trim(),
                     titleEn: String(titleEn).trim(),
                     courseCode: String(courseCode || "").trim(),
+                    highQuality,
                     status: "approved"
                 });
                 await newThesis.save();

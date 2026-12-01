@@ -62,6 +62,9 @@ const autoPlanManual = async (req, res) => {
             if (!groups[key]) groups[key] = { courseCode: course, supId, supName: t.supervisor?.name || "", theses: [] };
             groups[key].theses.push(t);
         });
+        Object.values(groups).forEach(group => {
+            group.theses.sort((a, b) => (b.highQuality === true ? 1 : 0) - (a.highQuality === true ? 1 : 0));
+        });
 
         if (Object.keys(groups).length === 0) {
             return res.status(400).json({ message: "Theses have no supervisor assigned." });

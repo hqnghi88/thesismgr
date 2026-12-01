@@ -21,6 +21,10 @@ const thesisSchema = new mongoose.Schema(
             type: String,
             trim: true,
         },
+        highQuality: {
+            type: Boolean,
+            default: false,
+        },
         title: {
             type: String,
             required: true,
