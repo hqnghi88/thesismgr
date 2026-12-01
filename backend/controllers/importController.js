@@ -124,7 +124,20 @@ const importThesesFromExcel = async (req, res) => {
         const headers = rows[headerRowIndex];
         const dataRows = rows.slice(headerRowIndex + 1);
 
+        // The CLC column can be duplicated in the header (e.g. column E and J).
+        // Find the FIRST matching header so we read the actual checkbox column.
+        const normalizeHeader = (value) => String(value || "")
+            .trim()
+            .toLowerCase()
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "");
+        const clcColumnIndex = headers.findIndex(h => {
+            const s = normalizeHeader(h);
+            return s.includes("chat luong cao") || s.includes("clc");
+        });
+
         let count = 0;
+        let clc = 0;
         for (const rowArr of dataRows) {
             if (!rowArr || rowArr.length === 0) continue;
 
@@ -141,11 +154,24 @@ const importThesesFromExcel = async (req, res) => {
             const supervisorName = row['GVHD'] || row['Người hướng dẫn'] || row['Supervisor'] || row['Cán bộ hướng dẫn'] || row['Cán bộ hướng dẫn khoa học'];
             // Course code comes from a fixed metadata cell (B3), applies to all theses in this file
             const courseCode = fileCourseCode || row['Mã MH'] || row['Mã môn học'] || row['Mã Môn Học'] || row['Course Code'] || row['Mã học phần'] || row['Mã HP'] || "";
-            const highQualityRaw = row['Sinh viên Chất lượng cao'] ?? row['Sinh vien Chat luong cao'] ?? row['Chất lượng cao'] ?? row['Chat luong cao'] ?? row['CLC'] ?? row['High Quality'] ?? "";
+            // Prefer the raw cell from the detected CLC column (column E in this file)
+            // because duplicate headers make the row object unreliable.
+            const highQualityRaw = (clcColumnIndex >= 0 ? rowArr[clcColumnIndex] : undefined)
+                ?? row['Sinh viên Chất lượng cao']
+                ?? row['Sinh vien Chat luong cao']
+                ?? row['Chất lượng cao']
+                ?? row['Chat luong cao']
+                ?? row['CLC']
+                ?? row['High Quality']
+                ?? "";
             const highQuality = (() => {
                 if (highQualityRaw === true || highQualityRaw === 1) return true;
-                const v = String(highQualityRaw || "").trim().toLowerCase();
-                return ['x', '1', 'true', 'yes', 'y', 'có', 'co', '✓', 'checked'].includes(v);
+                const v = String(highQualityRaw || "")
+                    .trim()
+                    .toLowerCase()
+                    .normalize("NFD")
+                    .replace(/[\u0300-\u036f]/g, "");
+                return ['x', '1', 'true', 'yes', 'y', 'co', '✓', 'checked', 'sv lop clc', 'lop clc', 'clc'].includes(v);
             })();
 
             // If only one title is found but it contains both, split it
@@ -262,9 +288,10 @@ const importThesesFromExcel = async (req, res) => {
                 await newThesis.save();
             }
             count++;
+            if (highQuality) clc++;
         }
 
-        res.status(201).json({ message: "Theses imported successfully", count });
+        res.status(201).json({ message: "Theses imported successfully", count, clc });
     } catch (error) {
         console.error("Import Theses Error:", error);
         res.status(500).json({ message: "Server error during import" });
