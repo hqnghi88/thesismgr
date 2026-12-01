@@ -34,9 +34,9 @@ const autoPlanManual = async (req, res) => {
             return res.status(400).json({ message: "semester is required" });
         }
 
+        // Keep the same natural thesis order used by auto planning.
         const theses = await Thesis.find({ semester, status: { $ne: "completed" } })
-            .populate('supervisor', 'name')
-            .sort({ title: 1 });
+            .populate('supervisor', 'name');
         if (theses.length === 0) {
             return res.status(400).json({ message: "No theses for this semester." });
         }
@@ -55,12 +55,20 @@ const autoPlanManual = async (req, res) => {
         // reference Excel where e.g. "Tram 5" is a committee led by supervisor
         // Tram with 5 of Tram's theses).
         const groups = {};
+        const supervisorStats = {};
         theses.forEach(t => {
             const course = (t.courseCode || "").trim();
             const supId = t.supervisor?._id?.toString() || t.supervisor?.toString();
             if (!supId) return;
+            const supName = t.supervisor?.name || "";
+            if (!supervisorStats[supId]) {
+                supervisorStats[supId] = { name: supName, clcCount: 0, regularCount: 0 };
+            }
+            if (t.highQuality === true) supervisorStats[supId].clcCount++;
+            else supervisorStats[supId].regularCount++;
+
             const key = `${course}||${supId}`;
-            if (!groups[key]) groups[key] = { courseCode: course, supId, supName: t.supervisor?.name || "", theses: [] };
+            if (!groups[key]) groups[key] = { courseCode: course, supId, supName, theses: [] };
             groups[key].theses.push(t);
         });
 
@@ -68,9 +76,9 @@ const autoPlanManual = async (req, res) => {
             return res.status(400).json({ message: "Theses have no supervisor assigned." });
         }
 
-        // Strict priority: CLC theses form their own committees and are built
-        // before any non-CLC committee, so CLC never gets mixed behind regular theses.
-        const buildCommittees = (group, items) => {
+        // Strict priority, matching auto planning: CLC first, then regular.
+        // Within each tier, supervisors are ordered by their thesis count.
+        const buildCommittees = (group, items, isHighQuality) => {
             if (!items.length) return [];
             const chunks = Math.max(1, Math.ceil(items.length / cap));
             const base = Math.floor(items.length / chunks);
@@ -80,35 +88,40 @@ const autoPlanManual = async (req, res) => {
             for (let i = 0; i < chunks; i++) {
                 const size = base + (i < remainder ? 1 : 0);
                 const members = items.slice(idx, idx + size);
-                const highQualityCount = members.filter(t => t.highQuality === true).length;
                 committees.push({
                     courseCode: group.courseCode,
                     principal: group.supId,
                     examinator: null,
                     supervisor: null,
                     thesisIds: members.map(t => t._id),
-                    hasHighQuality: highQualityCount > 0,
-                    highQualityCount,
+                    hasHighQuality: isHighQuality,
+                    highQualityCount: isHighQuality ? members.length : 0,
                 });
                 idx += size;
             }
             return committees;
         };
 
-        const allCommittees = [];
-        Object.values(groups).forEach(group => {
-            const clcTheses = group.theses.filter(t => t.highQuality === true);
-            const regularTheses = group.theses.filter(t => t.highQuality !== true);
-            allCommittees.push(...buildCommittees(group, clcTheses));
-            allCommittees.push(...buildCommittees(group, regularTheses));
+        const groupEntries = Object.values(groups).map(group => ({
+            ...group,
+            clcTheses: group.theses.filter(t => t.highQuality === true),
+            regularTheses: group.theses.filter(t => t.highQuality !== true),
+        }));
+
+        const sortTier = (list, tier) => list.sort((a, b) => {
+            const statKey = tier === 'clc' ? 'clcCount' : 'regularCount';
+            const itemKey = tier === 'clc' ? 'clcTheses' : 'regularTheses';
+            return (supervisorStats[b.supId]?.[statKey] || 0) - (supervisorStats[a.supId]?.[statKey] || 0) ||
+                b[itemKey].length - a[itemKey].length ||
+                a.supName.localeCompare(b.supName) ||
+                a.courseCode.localeCompare(b.courseCode);
         });
 
-        // All CLC committees first, then regular committees.
-        allCommittees.sort((a, b) =>
-            (b.hasHighQuality ? 1 : 0) - (a.hasHighQuality ? 1 : 0) ||
-            b.highQualityCount - a.highQualityCount ||
-            b.thesisIds.length - a.thesisIds.length
-        );
+        const allCommittees = [];
+        sortTier(groupEntries.filter(g => g.clcTheses.length), 'clc')
+            .forEach(g => allCommittees.push(...buildCommittees(g, g.clcTheses, true)));
+        sortTier(groupEntries.filter(g => g.regularTheses.length), 'regular')
+            .forEach(g => allCommittees.push(...buildCommittees(g, g.regularTheses, false)));
 
         // Number of days is derived from how many committees we have.
         const perDay = sessions.length * numRooms;
@@ -135,7 +148,6 @@ const autoPlanManual = async (req, res) => {
             sessionSlots.push({ day: di, sess: si, count: 0, profIds: new Set() });
         }));
 
-        let otherIdx = 0;
         let clcCommitteeCount = 0;
         let lastClcSlotIndex = -1;
         for (const committee of allCommittees) {
@@ -150,14 +162,14 @@ const autoPlanManual = async (req, res) => {
                     p._id.toString() !== committee.principal && !slot.profIds.has(p._id.toString()));
                 if (others.length < 2) continue;
 
-                const m2 = others[otherIdx % others.length];
-                const m3 = others[(otherIdx + 1) % others.length];
+                // Same jury-pick order as auto planning: first two available professors.
+                const m2 = others[0];
+                const m3 = others[1];
 
                 slot.profIds.add(committee.principal);
                 slot.profIds.add(m2._id.toString());
                 slot.profIds.add(m3._id.toString());
                 slot.count++;
-                otherIdx++;
 
                 days[slot.day].sessions[slot.sess].committees.push({
                     courseCode: committee.courseCode,
