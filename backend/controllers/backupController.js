@@ -1,4 +1,4 @@
-const User = require("../models/User");
+const User2 = require("../models/User2");
 const Semester = require("../models/Semester");
 const Thesis = require("../models/Thesis");
 const Schedule = require("../models/Schedule");
@@ -6,7 +6,7 @@ const ManualPlan = require("../models/ManualPlan");
 
 const exportBackup = async (req, res) => {
     try {
-        const users = await User.find().lean();
+        const users = await User2.find().lean();
         const semesters = await Semester.find().lean();
         const theses = await Thesis.find().lean();
         const schedules = await Schedule.find().lean();
@@ -37,7 +37,7 @@ const exportBackup = async (req, res) => {
 
 const downloadBackup = async (req, res) => {
     try {
-        const users = await User.find().lean();
+        const users = await User2.find().lean();
         const semesters = await Semester.find().lean();
         const theses = await Thesis.find().lean();
         const schedules = await Schedule.find().lean();
@@ -89,7 +89,7 @@ const restoreBackup = async (req, res) => {
         // Wiping + inserting with the original _ids preserves all references
         // (student/supervisor/semester) and the unique indexes.
         await Promise.all([
-            User.deleteMany({}),
+            User2.deleteMany({}),
             Semester.deleteMany({}),
             Thesis.deleteMany({}),
             Schedule.deleteMany({}),
@@ -99,7 +99,7 @@ const restoreBackup = async (req, res) => {
         let restored = { users: 0, semesters: 0, theses: 0, schedules: 0 };
 
         if (Array.isArray(users) && users.length > 0) {
-            const inserted = await User.insertMany(users, { ordered: false });
+            const inserted = await User2.insertMany(users, { ordered: false });
             restored.users = inserted.length;
         }
 

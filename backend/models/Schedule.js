@@ -10,22 +10,22 @@ const scheduleSchema = new mongoose.Schema(
         },
         principal: {
             type: mongoose.Schema.Types.ObjectId,
-            ref: "User",
+            ref: "User2",
             required: true,
         },
         examinator: {
             type: mongoose.Schema.Types.ObjectId,
-            ref: "User",
+            ref: "User2",
             required: true,
         },
         supervisor: {
             type: mongoose.Schema.Types.ObjectId,
-            ref: "User",
+            ref: "User2",
             required: true,
         },
         student: {
             type: mongoose.Schema.Types.ObjectId,
-            ref: "User",
+            ref: "User2",
             required: true,
         },
         startTime: {

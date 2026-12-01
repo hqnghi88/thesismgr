@@ -1,7 +1,7 @@
 const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");
 const dotenv = require("dotenv");
-const User = require("./models/User");
+const User2 = require("./models/User2");
 const Semester = require("./models/Semester");
 const Thesis = require("./models/Thesis");
 const ManualPlan = require("./models/ManualPlan");
@@ -65,8 +65,8 @@ const run = async () => {
     const profUsers = [];
     for (const name of PROFESSORS) {
         const email = name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z]+/g, ".") + "@example.com";
-        let u = await User.findOne({ email });
-        if (!u) u = await User.create({ name, email, password, role: "professor" });
+        let u = await User2.findOne({ email });
+        if (!u) u = await User2.create({ name, email, password, role: "professor" });
         else { u.role = "professor"; u.name = name; await u.save(); }
         profUsers.push(u);
     }
@@ -74,8 +74,8 @@ const run = async () => {
     const studentUsers = [];
     for (const name of STUDENTS) {
         const email = name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z]+/g, ".") + "@student.example.com";
-        let u = await User.findOne({ email });
-        if (!u) u = await User.create({ name, email, password, role: "student" });
+        let u = await User2.findOne({ email });
+        if (!u) u = await User2.create({ name, email, password, role: "student" });
         studentUsers.push(u);
     }
 

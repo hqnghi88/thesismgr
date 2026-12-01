@@ -1,4 +1,4 @@
-const User = require("../models/User");
+const User2 = require("../models/User2");
 const Thesis = require("../models/Thesis");
 const xlsx = require("xlsx");
 
@@ -34,22 +34,22 @@ const importUsersFromExcel = async (req, res) => {
             }
 
             // Check if user already exists
-            const existingUser = await User.findOne({ email });
+            const existingUser = await User2.findOne({ email });
 
             if (existingUser) {
                 // Update existing user
-                existingUser.name = name;
-                await existingUser.save();
+                existingUser2.name = name;
+                await existingUser2.save();
                 updated++;
             } else {
                 // Create new user with role 'professor' and default password
-                const newUser = new User({
+                const newUser = new User2({
                     name,
                     email,
                     password: "password123", // Default password, should be changed on first login
                     role: "professor"
                 });
-                await newUser.save();
+                await newUser2.save();
                 created++;
             }
         }
@@ -177,9 +177,9 @@ const importThesesFromExcel = async (req, res) => {
             const studentEmail = `${sMssv}@student.ctu.edu.vn`;
 
             // 1. Handle Student
-            let student = await User.findOne({ email: studentEmail });
+            let student = await User2.findOne({ email: studentEmail });
             if (!student) {
-                student = new User({
+                student = new User2({
                     name: String(studentName).trim(),
                     email: studentEmail,
                     password: "password123",
@@ -193,7 +193,7 @@ const importThesesFromExcel = async (req, res) => {
             const normalizedTarget = normalizeName(rawSuperName);
 
             // Search by name (case insensitive containing normalized target)
-            let professor = await User.findOne({
+            let professor = await User2.findOne({
                 role: 'professor',
                 name: { $regex: new RegExp(normalizedTarget, 'i') }
             });
@@ -203,7 +203,7 @@ const importThesesFromExcel = async (req, res) => {
                 const nameParts = normalizedTarget.split(' ');
                 if (nameParts.length > 1) {
                     const lastTwo = nameParts.slice(-2).join(' ');
-                    professor = await User.findOne({
+                    professor = await User2.findOne({
                         role: 'professor',
                         name: { $regex: new RegExp(lastTwo, 'i') }
                     });
@@ -212,7 +212,7 @@ const importThesesFromExcel = async (req, res) => {
 
             if (!professor) {
                 // Still create if not found, but we tried our best to reuse
-                professor = new User({
+                professor = new User2({
                     name: rawSuperName,
                     email: `${normalizedTarget.toLowerCase().replace(/\s+/g, '')}@ctu.edu.vn`,
                     password: "password123",

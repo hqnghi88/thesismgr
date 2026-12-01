@@ -13,15 +13,15 @@ const committeeSchema = new mongoose.Schema(
         },
         principal: {
             type: mongoose.Schema.Types.ObjectId,
-            ref: "User",
+            ref: "User2",
         },
         examinator: {
             type: mongoose.Schema.Types.ObjectId,
-            ref: "User",
+            ref: "User2",
         },
         supervisor: {
             type: mongoose.Schema.Types.ObjectId,
-            ref: "User",
+            ref: "User2",
         },
         thesisIds: [
             {

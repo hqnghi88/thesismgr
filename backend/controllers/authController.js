@@ -1,4 +1,4 @@
-const User = require("../models/User");
+const User2 = require("../models/User2");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 
@@ -6,7 +6,7 @@ const registerUser = async (req, res) => {
   try {
     const { name, email, password, role } = req.body;
 
-    const existingUser = await User.findOne({ email });
+    const existingUser = await User2.findOne({ email });
     if (existingUser) {
       return res.status(400).json({ message: "User already exists" });
     }
@@ -16,8 +16,8 @@ const registerUser = async (req, res) => {
     console.log("Stored Hashed PW:", hashedPassword);
 
     // Create and save new user
-    const newUser = new User({ name, email, password: hashedPassword, role: role || 'student' });
-    await newUser.save();
+    const newUser = new User2({ name, email, password: hashedPassword, role: role || 'student' });
+    await newUser2.save();
 
 
     res.status(201).json({ message: "User registered successfully" });
@@ -32,7 +32,7 @@ const loginUser = async (req, res) => {
     const { email, password } = req.body;
 
     // 1. Check if user exists
-    const user = await User.findOne({ email });
+    const user = await User2.findOne({ email });
     if (!user) {
       return res.status(400).json({ message: "User not found" });
     }
@@ -77,7 +77,7 @@ const loginUser = async (req, res) => {
 
 const getAllUsers = async (req, res) => {
   try {
-    const users = await User.find().select('-password');
+    const users = await User2.find().select('-password');
     res.status(200).json(users);
   } catch (error) {
     res.status(500).json({ message: "Server error" });
@@ -90,7 +90,7 @@ const updateUserRole = async (req, res) => {
     if (!['student', 'professor', 'admin'].includes(role)) {
       return res.status(400).json({ message: "Invalid role" });
     }
-    const user = await User.findByIdAndUpdate(req.params.id, { role }, { new: true }).select('-password');
+    const user = await User2.findByIdAndUpdate(req.params.id, { role }, { new: true }).select('-password');
     if (!user) return res.status(404).json({ message: "User not found" });
     res.status(200).json(user);
   } catch (error) {
@@ -118,7 +118,7 @@ const deleteUser = async (req, res) => {
       });
     }
 
-    const user = await User.findByIdAndDelete(userId);
+    const user = await User2.findByIdAndDelete(userId);
     if (!user) return res.status(404).json({ message: "User not found" });
     res.status(200).json({ message: "User deleted successfully" });
   } catch (error) {
@@ -130,13 +130,13 @@ const deleteUser = async (req, res) => {
 const createUser = async (req, res) => {
   try {
     const { name, email, password, role } = req.body;
-    const existingUser = await User.findOne({ email });
+    const existingUser = await User2.findOne({ email });
     if (existingUser) return res.status(400).json({ message: "User already exists" });
 
     const hashedPassword = await bcrypt.hash(password, 10);
-    const newUser = new User({ name, email, password: hashedPassword, role: role || 'student' });
-    await newUser.save();
-    res.status(201).json({ message: "User created successfully", user: { id: newUser._id, name, email, role: newUser.role } });
+    const newUser = new User2({ name, email, password: hashedPassword, role: role || 'student' });
+    await newUser2.save();
+    res.status(201).json({ message: "User created successfully", user: { id: newUser2._id, name, email, role: newUser2.role } });
   } catch (error) {
     res.status(500).json({ message: "Server error" });
   }
@@ -145,7 +145,7 @@ const createUser = async (req, res) => {
 const updateUserAdmin = async (req, res) => {
   try {
     const { name, email, role } = req.body;
-    const user = await User.findByIdAndUpdate(req.params.id, { name, email, role }, { new: true }).select('-password');
+    const user = await User2.findByIdAndUpdate(req.params.id, { name, email, role }, { new: true }).select('-password');
     if (!user) return res.status(404).json({ message: "User not found" });
     res.status(200).json(user);
   } catch (error) {
@@ -156,7 +156,7 @@ const updateUserAdmin = async (req, res) => {
 const getProfessors = async (req, res) => {
   try {
     // Return all users who can be part of a jury (Professors and Admins)
-    const professors = await User.find({
+    const professors = await User2.find({
       role: { $in: ['professor', 'admin'] }
     }).select('name email').sort({ name: 1 });
 
@@ -174,7 +174,7 @@ const deleteUsersByRole = async (req, res) => {
     }
 
     const Schedule = require("../models/Schedule");
-    const users = await User.find({ role });
+    const users = await User2.find({ role });
     const userIds = users.map(u => u._id);
 
     const isBusy = await Schedule.findOne({
@@ -192,7 +192,7 @@ const deleteUsersByRole = async (req, res) => {
       });
     }
 
-    const result = await User.deleteMany({ role });
+    const result = await User2.deleteMany({ role });
     res.status(200).json({ message: `Successfully deleted ${result.deletedCount} ${role}s` });
   } catch (error) {
     console.error("Bulk Delete Error:", error);

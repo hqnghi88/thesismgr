@@ -4,12 +4,12 @@ const thesisSchema = new mongoose.Schema(
     {
         student: {
             type: mongoose.Schema.Types.ObjectId,
-            ref: "User",
+            ref: "User2",
             required: true,
         },
         supervisor: {
             type: mongoose.Schema.Types.ObjectId,
-            ref: "User",
+            ref: "User2",
             required: true,
         },
         semester: {
