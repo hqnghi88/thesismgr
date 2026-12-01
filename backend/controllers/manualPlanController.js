@@ -50,6 +50,7 @@ const autoPlanManual = async (req, res) => {
         const TZ_OFFSET_MS = 7 * 60 * 60 * 1000;
         const roomNum = (r) => parseInt(String(r || "").match(/(\d+)/)?.[1] || "999");
         const byDay = {};
+        const activeGroups = {};
 
         schedules.forEach(s => {
             if (!s.thesis || !s.startTime) return;
@@ -60,25 +61,41 @@ const autoPlanManual = async (req, res) => {
             const session = minutes < 12 * 60 ? "Sang" : "Chieu";
             const sessionStart = session === "Sang" ? 7 * 60 + 15 : 13 * 60 + 30;
             const slotIndex = Math.max(0, Math.floor((minutes - sessionStart) / 35));
+            const room = s.room || "";
             const courseCode = (s.thesis.courseCode || "").trim();
+            const juryKey = [s.supervisor, s.principal, s.examinator]
+                .map(v => v?._id?.toString() || v?.toString() || "na")
+                .join("|");
 
             if (!byDay[dayKey]) byDay[dayKey] = { Sang: [], Chieu: [] };
 
-            byDay[dayKey][session].push({
-                slotIndex,
-                room: s.room || "",
-                courseCode,
-                committee: {
+            const groupKey = [dayKey, session, room, courseCode, juryKey].join("||");
+            let active = activeGroups[groupKey];
+
+            // Only merge consecutive slots with the same jury; a gap means a new committee row.
+            if (!active || slotIndex !== active.lastSlot + 1) {
+                const entry = {
+                    slotIndex,
+                    room,
                     courseCode,
-                    room: s.room || "",
-                    // Manual UI columns are GVHD / UV / CT.
-                    // Timetable roles are GVHD(s.supervisor) / CT(s.principal) / UV(s.examinator).
-                    principal: s.supervisor?._id,
-                    examinator: s.examinator?._id,
-                    supervisor: s.principal?._id,
-                    thesisIds: [s.thesis._id],
-                },
-            });
+                    committee: {
+                        courseCode,
+                        room,
+                        // Manual UI columns are GVHD / UV / CT.
+                        // Timetable roles are GVHD(s.supervisor) / CT(s.principal) / UV(s.examinator).
+                        principal: s.supervisor?._id,
+                        examinator: s.examinator?._id,
+                        supervisor: s.principal?._id,
+                        thesisIds: [],
+                    },
+                };
+                byDay[dayKey][session].push(entry);
+                active = { entry, lastSlot: slotIndex };
+                activeGroups[groupKey] = active;
+            }
+
+            active.lastSlot = slotIndex;
+            active.entry.committee.thesisIds.push(s.thesis._id);
         });
 
         const days = Object.keys(byDay).sort().map(dayKey => ({
@@ -94,6 +111,11 @@ const autoPlanManual = async (req, res) => {
                     .map(item => item.committee),
             })),
         }));
+
+        const committeeCount = days.reduce(
+            (sum, d) => sum + d.sessions.reduce((s, sess) => s + sess.committees.length, 0),
+            0
+        );
 
         const scheduledThesisIds = schedules.map(s => s.thesis._id);
         const unassigned = await Thesis.find({
@@ -113,6 +135,7 @@ const autoPlanManual = async (req, res) => {
         res.status(201).json({
             message: "Manual plan rebuilt from the timetable.",
             thesisCount: schedules.length,
+            committeeCount,
             clcCount: schedules.filter(s => s.thesis?.highQuality === true).length,
             unassignedCount: unassigned.length,
             numDays: days.length,

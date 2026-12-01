@@ -116,7 +116,7 @@ const ManualPlanning = () => {
             });
             setPlan(res.data.plan);
             setMovingRef(null);
-            notify(res.data.message + ` (${res.data.thesisCount} theses)`);
+            notify(`${res.data.message} (${res.data.thesisCount} theses in ${res.data.committeeCount} committees)`);
         } catch (err) {
             notify(err.response?.data?.message || "Error during manual planning");
         } finally {
