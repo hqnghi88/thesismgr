@@ -349,10 +349,19 @@ const exportSchedules = async (req, res) => {
             query.thesis = { $in: thesesInSemester.map(t => t._id) };
         }
         const schedules = await Schedule.find(query).populate('thesis principal examinator supervisor student');
-        const rows = [["STT", "MSSV", "Họ tên SV", "Tên đề tài", "GVHD", "Giờ", "Hội đồng"]];
+        const rows = [["STT", "Họ tên sinh viên và MSSV", "Tên đề tài (tiếng Việt)", "Tên đề tài (tiếng Anh)", "Giảng viên hướng dẫn", "Thành viên Hội đồng", "Giờ bảo vệ"]];
         schedules.forEach((s, i) => {
-            const fullTitle = s.thesis?.titleEn ? `${s.thesis.title} (${s.thesis.titleEn})` : (s.thesis?.title || "-");
-            rows.push([i + 1, s.student?.email?.split('@')[0].toUpperCase(), s.student?.name, fullTitle, s.supervisor?.name, new Date(s.startTime).toLocaleTimeString(), `1. ${s.principal?.name}\n2. ${s.examinator?.name}\n3. ${s.supervisor?.name}`]);
+            const studentName = s.student?.name || "-";
+            const mssv = s.student?.email?.split('@')[0].toUpperCase() || "-";
+            rows.push([
+                i + 1,
+                `${studentName} (${mssv})`,
+                s.thesis?.title || "-",
+                s.thesis?.titleEn || "-",
+                s.supervisor?.name || "-",
+                `1. ${s.principal?.name || "-"}\n2. ${s.examinator?.name || "-"}\n3. ${s.supervisor?.name || "-"}`,
+                new Date(s.startTime).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+            ]);
         });
         const wb = xlsx.utils.book_new();
         const ws = xlsx.utils.aoa_to_sheet(rows);
@@ -431,12 +440,12 @@ const exportDocx = async (req, res) => {
                         tableHeader: true,
                         children: [
                             new TableCell({ verticalAlign: VerticalAlign.CENTER, children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: "STT", bold: true, size: 20 })] })] }),
-                            new TableCell({ verticalAlign: VerticalAlign.CENTER, children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: "MSSV", bold: true, size: 20 })] })] }),
-                            new TableCell({ verticalAlign: VerticalAlign.CENTER, children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: "Họ tên SV", bold: true, size: 20 })] })] }),
-                            new TableCell({ verticalAlign: VerticalAlign.CENTER, children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: "Tên đề tài", bold: true, size: 20 })] })] }),
-                            new TableCell({ verticalAlign: VerticalAlign.CENTER, children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: "GVHD", bold: true, size: 20 })] })] }),
+                            new TableCell({ verticalAlign: VerticalAlign.CENTER, children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: "Họ tên sinh viên và MSSV", bold: true, size: 20 })] })] }),
+                            new TableCell({ verticalAlign: VerticalAlign.CENTER, children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: "Tên đề tài (tiếng Việt)", bold: true, size: 20 })] })] }),
+                            new TableCell({ verticalAlign: VerticalAlign.CENTER, children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: "Tên đề tài (tiếng Anh)", bold: true, size: 20 })] })] }),
+                            new TableCell({ verticalAlign: VerticalAlign.CENTER, children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: "Giảng viên hướng dẫn", bold: true, size: 20 })] })] }),
+                            new TableCell({ verticalAlign: VerticalAlign.CENTER, children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: "Thành viên Hội đồng", bold: true, size: 20 })] })] }),
                             new TableCell({ verticalAlign: VerticalAlign.CENTER, children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: "Giờ bảo vệ", bold: true, size: 20 })] })] }),
-                            new TableCell({ verticalAlign: VerticalAlign.CENTER, children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: "Hội đồng", bold: true, size: 20 })] })] }),
                         ],
                     })
                 ];
@@ -444,22 +453,16 @@ const exportDocx = async (req, res) => {
                 groups[date][room].forEach((s, idx) => {
                     const localTime = new Date(new Date(s.startTime).getTime() + TZ_OFFSET_MS);
                     const timeStr = localTime.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }).replace(':', 'h');
+                    const studentName = s.student?.name || "-";
+                    const mssv = s.student?.email?.split('@')[0].toUpperCase() || "-";
+
                     tableRows.push(new TableRow({
                         children: [
                             new TableCell({ children: [new Paragraph({ text: (idx + 1).toString(), alignment: AlignmentType.CENTER })] }),
-                            new TableCell({ children: [new Paragraph({ text: s.student?.email?.split('@')[0].toUpperCase() || "-" })] }),
-                            new TableCell({ children: [new Paragraph({ text: s.student?.name || "-" })] }),
-                                                         new TableCell({ children: [new Paragraph({ 
-                                 children: [
-                                     new TextRun({ text: s.thesis?.title || "-", size: 18 }),
-                                     ...(s.thesis?.titleEn ? [
-                                         new TextRun({ text: "", break: 1 }),
-                                         new TextRun({ text: `(${s.thesis.titleEn})`, size: 16, italic: true })
-                                     ] : [])
-                                 ] 
-                             })] }),
+                            new TableCell({ children: [new Paragraph({ text: `${studentName} (${mssv})`, size: 18 })] }),
+                            new TableCell({ children: [new Paragraph({ children: [new TextRun({ text: s.thesis?.title || "-", size: 18 })] })] }),
+                            new TableCell({ children: [new Paragraph({ children: [new TextRun({ text: s.thesis?.titleEn || "-", size: 18 })] })] }),
                             new TableCell({ children: [new Paragraph({ children: [new TextRun({ text: s.supervisor?.name || "-", size: 18 })] })] }),
-                            new TableCell({ children: [new Paragraph({ text: timeStr, alignment: AlignmentType.CENTER })] }),
                             new TableCell({
                                 children: [
                                     new Paragraph({
@@ -473,13 +476,14 @@ const exportDocx = async (req, res) => {
                                     })
                                 ]
                             }),
+                            new TableCell({ children: [new Paragraph({ text: timeStr, alignment: AlignmentType.CENTER })] }),
                         ]
                     }));
                 });
 
                 children.push(new Table({
                     width: { size: 100, type: WidthType.PERCENTAGE },
-                    columnWidths: [600, 1200, 2000, 4800, 2000, 1000, 3000],
+                    columnWidths: [500, 2500, 3800, 3800, 2000, 3200, 1000],
                     rows: tableRows,
                     borders: {
                         top: { style: BorderStyle.SINGLE, size: 4 },
