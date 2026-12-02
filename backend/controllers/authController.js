@@ -17,7 +17,7 @@ const registerUser = async (req, res) => {
 
     // Create and save new user
     const newUser = new Users2({ name, email, password: hashedPassword, role: role || 'student' });
-    await newUsers2.save();
+    await newUser.save();
 
 
     res.status(201).json({ message: "User registered successfully" });
@@ -135,9 +135,10 @@ const createUser = async (req, res) => {
 
     const hashedPassword = await bcrypt.hash(password, 10);
     const newUser = new Users2({ name, email, password: hashedPassword, role: role || 'student' });
-    await newUsers2.save();
-    res.status(201).json({ message: "User created successfully", user: { id: newUsers2._id, name, email, role: newUsers2.role } });
+    await newUser.save();
+    res.status(201).json({ message: "User created successfully", user: { id: newUser._id, name, email, role: newUser.role } });
   } catch (error) {
+    console.error("Create User Error:", error);
     res.status(500).json({ message: "Server error" });
   }
 };
