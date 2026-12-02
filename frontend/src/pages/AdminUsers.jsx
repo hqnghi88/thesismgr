@@ -222,20 +222,20 @@ const AdminUsers = () => {
                                                 />
                                             </Form.Group>
                                         </Col>
-                                        {!editId && (
-                                            <Col md={6} className="mb-3">
-                                                <Form.Group>
-                                                    <Form.Label className="fw-semibold">Password</Form.Label>
-                                                    <Form.Control
-                                                        type="password"
-                                                        placeholder="Enter password"
-                                                        value={form.password}
-                                                        onChange={(e) => setForm({ ...form, password: e.target.value })}
-                                                        required
-                                                    />
-                                                </Form.Group>
-                                            </Col>
-                                        )}
+                                        <Col md={6} className="mb-3">
+                                            <Form.Group>
+                                                <Form.Label className="fw-semibold">
+                                                    Password {editId && <span className="text-muted small">(leave blank to keep)</span>}
+                                                </Form.Label>
+                                                <Form.Control
+                                                    type="password"
+                                                    placeholder={editId ? "Leave blank to keep current password" : "Enter password"}
+                                                    value={form.password}
+                                                    onChange={(e) => setForm({ ...form, password: e.target.value })}
+                                                    required={!editId}
+                                                />
+                                            </Form.Group>
+                                        </Col>
                                         <Col md={6} className="mb-3">
                                             <Form.Group>
                                                 <Form.Label className="fw-semibold">Role</Form.Label>

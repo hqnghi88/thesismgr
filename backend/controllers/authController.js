@@ -2,6 +2,8 @@ const Users2 = require("../models/Users2");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 
+const VALID_ROLES = ['student', 'professor', 'admin'];
+
 const registerUser = async (req, res) => {
   try {
     const { name, email, password, role } = req.body;
@@ -129,14 +131,37 @@ const deleteUser = async (req, res) => {
 
 const createUser = async (req, res) => {
   try {
-    const { name, email, password, role } = req.body;
-    const existingUser = await Users2.findOne({ email });
+    const { name, email, password, role = 'student' } = req.body;
+
+    if (!name || !String(name).trim()) {
+      return res.status(400).json({ message: "Name is required" });
+    }
+    if (!email || !String(email).trim()) {
+      return res.status(400).json({ message: "Email is required" });
+    }
+    if (!password || String(password).length < 6) {
+      return res.status(400).json({ message: "Password must be at least 6 characters" });
+    }
+    if (!VALID_ROLES.includes(role)) {
+      return res.status(400).json({ message: "Invalid role" });
+    }
+
+    const normalizedEmail = String(email).trim().toLowerCase();
+    const existingUser = await Users2.findOne({ email: normalizedEmail });
     if (existingUser) return res.status(400).json({ message: "User already exists" });
 
     const hashedPassword = await bcrypt.hash(password, 10);
-    const newUser = new Users2({ name, email, password: hashedPassword, role: role || 'student' });
+    const newUser = new Users2({
+      name: String(name).trim(),
+      email: normalizedEmail,
+      password: hashedPassword,
+      role,
+    });
     await newUser.save();
-    res.status(201).json({ message: "User created successfully", user: { id: newUser._id, name, email, role: newUser.role } });
+    res.status(201).json({
+      message: "User created successfully",
+      user: { id: newUser._id, name: newUser.name, email: newUser.email, role: newUser.role },
+    });
   } catch (error) {
     console.error("Create User Error:", error);
     res.status(500).json({ message: "Server error" });
@@ -145,13 +170,53 @@ const createUser = async (req, res) => {
 
 const updateUserAdmin = async (req, res) => {
   try {
-    const { name, email, role, disabled } = req.body;
-    const update = { name, email, role };
+    const { name, email, password, role, disabled } = req.body;
+    const update = {};
+
+    if (name !== undefined) {
+      const trimmedName = String(name).trim();
+      if (!trimmedName) return res.status(400).json({ message: "Name cannot be empty" });
+      update.name = trimmedName;
+    }
+
+    if (email !== undefined) {
+      const normalizedEmail = String(email).trim().toLowerCase();
+      if (!normalizedEmail) return res.status(400).json({ message: "Email cannot be empty" });
+      const duplicate = await Users2.findOne({ email: normalizedEmail, _id: { $ne: req.params.id } });
+      if (duplicate) return res.status(400).json({ message: "Email already in use" });
+      update.email = normalizedEmail;
+    }
+
+    if (password !== undefined && String(password).trim()) {
+      if (String(password).length < 6) {
+        return res.status(400).json({ message: "Password must be at least 6 characters" });
+      }
+      update.password = await bcrypt.hash(password, 10);
+    }
+
+    if (role !== undefined) {
+      if (!VALID_ROLES.includes(role)) return res.status(400).json({ message: "Invalid role" });
+      update.role = role;
+    }
+
     if (typeof disabled === 'boolean') update.disabled = disabled;
-    const user = await Users2.findByIdAndUpdate(req.params.id, update, { new: true }).select('-password');
+
+    if (Object.keys(update).length === 0) {
+      return res.status(400).json({ message: "No valid fields to update" });
+    }
+
+    const user = await Users2.findByIdAndUpdate(req.params.id, update, {
+      new: true,
+      runValidators: true,
+    }).select('-password');
     if (!user) return res.status(404).json({ message: "User not found" });
+
     res.status(200).json(user);
   } catch (error) {
+    console.error("Update User Error:", error);
+    if (error.name === 'ValidationError' || error.code === 11000) {
+      return res.status(400).json({ message: error.message || "Invalid user data" });
+    }
     res.status(500).json({ message: "Server error" });
   }
 };
